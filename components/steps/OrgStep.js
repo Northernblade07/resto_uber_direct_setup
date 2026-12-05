@@ -6,6 +6,7 @@ import {
   CONTRACT_TYPE_OPTIONS,
   INVITE_TYPE_OPTIONS,
   MERCHANT_TYPE_OPTIONS,
+  billingDefaultsFor,
 } from '@/lib/config';
 import { buildOrgPayload, normalizeSubscriber, validateOrgForm } from '@/lib/payloads';
 import { apiPost, errorMessage } from '@/lib/client';
@@ -22,8 +23,21 @@ import {
   StatusBadge,
 } from '@/components/ui';
 
+// Example values shown in empty fields; a country can override them in lib/config.js.
+const DEFAULT_PLACEHOLDERS = {
+  name: 'Blue Moose Bar and Grill',
+  email: 'owner@restaurant.com',
+  street1: '507 2nd St NW',
+  street2: 'Ste 3',
+  city: 'East Grand Forks',
+  state: '',
+  zipcode: '56721',
+};
+
 export default function OrgStep({ country, billingKey, form, setForm, token, result, setResult, onCreated, onNext, onReset }) {
   const billing = BILLING_TYPES[billingKey];
+  const ph = { ...DEFAULT_PLACEHOLDERS, ...(country.placeholders || {}) };
+  const contractOptional = billingDefaultsFor(country, billingKey).contractType === '';
   const [loading, setLoading] = useState(false);
   const [touched, setTouched] = useState(false);
 
@@ -70,19 +84,27 @@ export default function OrgStep({ country, billingKey, form, setForm, token, res
           <fieldset disabled={!!createdId}>
             <h3 className="form-section">Organization</h3>
             <Field label="Name" htmlFor="org-name" error={shownErrors.name}>
-              <input id="org-name" className="input" value={form.name} onChange={set('name')} placeholder="Blue Moose Bar and Grill" autoComplete="off" />
+              <input id="org-name" className="input" value={form.name} onChange={set('name')} placeholder={ph.name} autoComplete="off" />
             </Field>
             <div className="grid-2">
               <FixedValue label="Billing type" value={billing.value} />
               <ComboField id="org-merchant" label="Merchant type" value={form.merchantType} onChange={setValue('merchantType')} options={MERCHANT_TYPE_OPTIONS} error={shownErrors.merchantType} />
             </div>
             {billingKey === 'decentralized' ? (
-              <ComboField id="org-contract" label="Contract type" value={form.contractType} onChange={setValue('contractType')} options={CONTRACT_TYPE_OPTIONS} />
+              <ComboField
+                id="org-contract"
+                label="Contract type"
+                value={form.contractType}
+                onChange={setValue('contractType')}
+                options={CONTRACT_TYPE_OPTIONS}
+                allowEmpty={contractOptional}
+                hint={contractOptional ? `Optional — left out of the request by default for ${country.name}` : undefined}
+              />
             ) : null}
 
             <h3 className="form-section">Point of contact</h3>
             <Field label="Email" htmlFor="org-email" error={shownErrors.email}>
-              <input id="org-email" type="email" className="input" value={form.email} onChange={set('email')} placeholder="owner@restaurant.com" autoComplete="off" />
+              <input id="org-email" type="email" className="input" value={form.email} onChange={set('email')} placeholder={ph.email} autoComplete="off" />
             </Field>
             <div className="grid-2">
               <Field
@@ -104,25 +126,29 @@ export default function OrgStep({ country, billingKey, form, setForm, token, res
 
             <h3 className="form-section">Address</h3>
             <Field label="Street 1" htmlFor="org-street1" error={shownErrors.street1}>
-              <input id="org-street1" className="input" value={form.street1} onChange={set('street1')} placeholder="507 2nd St NW" autoComplete="off" />
+              <input id="org-street1" className="input" value={form.street1} onChange={set('street1')} placeholder={ph.street1} autoComplete="off" />
             </Field>
             <Field label="Street 2" htmlFor="org-street2" hint="Optional — sent as an empty string when blank">
-              <input id="org-street2" className="input" value={form.street2} onChange={set('street2')} placeholder="Ste 3" autoComplete="off" />
+              <input id="org-street2" className="input" value={form.street2} onChange={set('street2')} placeholder={ph.street2} autoComplete="off" />
             </Field>
             <div className="grid-3">
               <Field label="City" htmlFor="org-city" error={shownErrors.city}>
-                <input id="org-city" className="input" value={form.city} onChange={set('city')} placeholder="East Grand Forks" autoComplete="off" />
+                <input id="org-city" className="input" value={form.city} onChange={set('city')} placeholder={ph.city} autoComplete="off" />
               </Field>
               <Field label={country.stateLabel} htmlFor="org-state" error={shownErrors.state}>
-                <select id="org-state" className="input" value={form.state} onChange={set('state')}>
-                  <option value="">Select…</option>
-                  {country.states.map((s) => (
-                    <option key={s.value} value={s.value}>{s.label}</option>
-                  ))}
-                </select>
+                {country.states ? (
+                  <select id="org-state" className="input" value={form.state} onChange={set('state')}>
+                    <option value="">Select…</option>
+                    {country.states.map((s) => (
+                      <option key={s.value} value={s.value}>{s.label}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input id="org-state" className="input" value={form.state} onChange={set('state')} placeholder={ph.state} autoComplete="off" />
+                )}
               </Field>
               <Field label={country.zipLabel} htmlFor="org-zip" error={shownErrors.zipcode}>
-                <input id="org-zip" className="input mono" value={form.zipcode} onChange={set('zipcode')} placeholder="56721" autoComplete="off" />
+                <input id="org-zip" className="input mono" value={form.zipcode} onChange={set('zipcode')} placeholder={ph.zipcode} autoComplete="off" />
               </Field>
             </div>
             <FixedValue label="Country (ISO2)" value={country.iso2} />

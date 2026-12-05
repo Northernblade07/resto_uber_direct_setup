@@ -47,8 +47,9 @@ export function FixedValue({ label, value, hint }) {
 /**
  * Dropdown of preset values, with a "Custom value…" option that turns it into a
  * free-text input (prefilled with the current value so it can be tweaked).
+ * allowEmpty adds a "None" choice for optional fields that are left out when blank.
  */
-export function ComboField({ id, label, value, onChange, options, hint, error }) {
+export function ComboField({ id, label, value, onChange, options, hint, error, allowEmpty = false }) {
   const isPreset = options.some((o) => o.value === value);
   const [custom, setCustom] = useState(!isPreset && value !== '');
 
@@ -75,7 +76,11 @@ export function ComboField({ id, label, value, onChange, options, hint, error })
               else onChange(e.target.value);
             }}
           >
-            {!isPreset ? <option value="">Select…</option> : null}
+            {allowEmpty ? (
+              <option value="">None — leave out</option>
+            ) : !isPreset ? (
+              <option value="">Select…</option>
+            ) : null}
             {options.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label || o.value}
@@ -90,7 +95,7 @@ export function ComboField({ id, label, value, onChange, options, hint, error })
             className="btn btn-ghost btn-sm"
             onClick={() => {
               setCustom(false);
-              if (!options.some((o) => o.value === value)) onChange(options[0]?.value ?? '');
+              if (!options.some((o) => o.value === value)) onChange(allowEmpty ? '' : options[0]?.value ?? '');
             }}
           >
             Presets

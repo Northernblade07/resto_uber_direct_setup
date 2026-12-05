@@ -4,17 +4,17 @@ import { useState } from 'react';
 import { apiPost, errorMessage, saveAuth, timeLeft } from '@/lib/client';
 import { Alert, ResultPanels, Spinner, StatusBadge } from '@/components/ui';
 
-export default function AuthStep({ auth, onAuth, onClear, onContinue }) {
+export default function AuthStep({ country, auth, onAuth, onClear, onContinue }) {
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(null);
 
   async function login() {
     setLoading(true);
     setFailed(null);
-    const result = await apiPost('/api/uber/token');
+    const result = await apiPost('/api/uber/token', { country: country.code });
     setLoading(false);
     if (result.ok && result.data?.access_token) {
-      onAuth(saveAuth(result));
+      onAuth(saveAuth(result, country.code));
     } else {
       setFailed(result);
     }
@@ -27,8 +27,10 @@ export default function AuthStep({ auth, onAuth, onClear, onContinue }) {
       <div className="step-intro">
         <h2>Authenticate with Uber</h2>
         <p>
-          Gets an access token with the <code>client_credentials</code> grant. The token lasts about 30 days and is
-          saved in this browser, so you only need to do this again when it expires.
+          <span className="pill">{country.flag} {country.name}</span>
+          Gets an access token with the <code>client_credentials</code> grant using the {country.name} credentials. The
+          token lasts about 30 days and is saved in this browser per country, so you only need to do this again when it
+          expires.
         </p>
       </div>
 
@@ -37,7 +39,7 @@ export default function AuthStep({ auth, onAuth, onClear, onContinue }) {
           <div className="auth-state">
             <span className="dot-live" aria-hidden="true" />
             <div>
-              <strong>Token active</strong>
+              <strong>{country.name} token active</strong>
               <p className="muted">
                 Expires {new Date(auth.expiresAt).toLocaleString()} · {timeLeft(auth.expiresAt)}
               </p>
@@ -47,7 +49,7 @@ export default function AuthStep({ auth, onAuth, onClear, onContinue }) {
           <div className="auth-state">
             <span className="dot-idle" aria-hidden="true" />
             <div>
-              <strong>No token yet</strong>
+              <strong>No {country.name} token yet</strong>
               <p className="muted">Credentials are read from <code>.env.local</code> on the server.</p>
             </div>
           </div>

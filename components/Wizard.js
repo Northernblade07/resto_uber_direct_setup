@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { BILLING_TYPES, getCountry } from '@/lib/config';
 import { emptyAdminForm, emptyOrgForm, switchOrgBilling } from '@/lib/payloads';
 import { clearAuth, loadAuth, timeLeft } from '@/lib/client';
@@ -15,6 +15,7 @@ export default function Wizard() {
   const [step, setStep] = useState(0);
   const [countryCode, setCountryCode] = useState(null);
   const [billingKey, setBillingKey] = useState(null);
+  // Token for the selected country (each country has its own Uber credentials).
   const [auth, setAuth] = useState(null);
 
   const [orgForm, setOrgForm] = useState(null);
@@ -26,13 +27,9 @@ export default function Wizard() {
   const [orgKey, setOrgKey] = useState(0);
   const [adminKey, setAdminKey] = useState(0);
 
-  useEffect(() => {
-    setAuth(loadAuth());
-  }, []);
-
   const country = getCountry(countryCode);
   const billing = billingKey ? BILLING_TYPES[billingKey] : null;
-  const authValid = !!auth && auth.expiresAt > Date.now();
+  const authValid = !!auth && auth.expiresAt > Date.now() && (auth.country || 'US') === countryCode;
 
   function canEnter(i) {
     if (i === 0) return true;
@@ -51,10 +48,15 @@ export default function Wizard() {
   function selectCountry(code) {
     if (code !== countryCode) {
       setCountryCode(code);
+      setAuth(loadAuth(code));
       setBillingKey(null);
       setOrgForm(null);
       setOrgResult(null);
+      // An org ID and admin details from another country don't carry over.
+      setOrgId('');
+      setAdminForm(emptyAdminForm());
       setAdminResult(null);
+      setAdminKey((k) => k + 1);
     }
     setStep(1);
   }
@@ -96,7 +98,7 @@ export default function Wizard() {
           {billing ? <span className="pill">{billing.label}</span> : null}
           <span className={`pill ${authValid ? 'pill-live' : 'pill-off'}`}>
             <span className={authValid ? 'dot-live' : 'dot-idle'} aria-hidden="true" />
-            {authValid ? `Token · ${timeLeft(auth.expiresAt)}` : 'No token'}
+            {authValid ? `${country.code} token · ${timeLeft(auth.expiresAt)}` : 'No token'}
           </span>
         </div>
       </header>
@@ -122,12 +124,13 @@ export default function Wizard() {
 
         {step === 1 && country ? <BillingStep country={country} value={billingKey} onSelect={selectBilling} /> : null}
 
-        {step === 2 ? (
+        {step === 2 && country ? (
           <AuthStep
+            country={country}
             auth={authValid ? auth : null}
             onAuth={setAuth}
             onClear={() => {
-              clearAuth();
+              clearAuth(countryCode);
               setAuth(null);
             }}
             onContinue={() => go(3)}
