@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BILLING_TYPES, getCountry } from '@/lib/config';
 import { emptyAdminForm, emptyOrgForm, switchOrgBilling } from '@/lib/payloads';
-import { clearAuth, loadAuth, timeLeft } from '@/lib/client';
+import { clearAuth, fetchServerClients, loadAuth, removeOldTokens, timeLeft } from '@/lib/client';
 import { BillingStep, CountryStep } from './steps/ChoiceSteps';
 import AuthStep from './steps/AuthStep';
 import OrgStep from './steps/OrgStep';
@@ -27,9 +27,48 @@ export default function Wizard() {
   const [orgKey, setOrgKey] = useState(0);
   const [adminKey, setAdminKey] = useState(0);
 
+  // Which client_id the server holds for each country (from .env.local), via /api/uber/config.
+  const [server, setServer] = useState({ loading: true });
+  // Shown on the auth step when a saved token was thrown away.
+  const [authNotice, setAuthNotice] = useState(null);
+
+  const refreshServer = useCallback(async () => {
+    const r = await fetchServerClients();
+    setServer({ loading: false, ...r });
+  }, []);
+
+  useEffect(() => {
+    removeOldTokens();
+    refreshServer();
+  }, [refreshServer]);
+
   const country = getCountry(countryCode);
   const billing = billingKey ? BILLING_TYPES[billingKey] : null;
-  const authValid = !!auth && auth.expiresAt > Date.now() && (auth.country || 'US') === countryCode;
+  const serverClient = countryCode ? server.clients?.[countryCode] : null;
+  const expectedClientId = serverClient?.ready ? serverClient.clientId : null;
+  // A token only counts if it is for this country AND was issued to the client the server uses now.
+  const authValid =
+    !!auth &&
+    auth.country === countryCode &&
+    auth.expiresAt > Date.now() &&
+    !!expectedClientId &&
+    auth.clientId === expectedClientId;
+
+  // Load the saved token for the selected country once the server's client IDs are known,
+  // and re-check it whenever they are refreshed.
+  useEffect(() => {
+    if (!countryCode || server.loading) return;
+    const expected = server.clients?.[countryCode]?.ready ? server.clients[countryCode].clientId : null;
+    const { auth: saved, discarded } = loadAuth(countryCode, expected);
+    setAuth(saved);
+    if (discarded) {
+      setAuthNotice(
+        `The saved ${getCountry(countryCode).name} token was issued for client_id ${discarded}, but the server now uses ${expected || 'no valid client'} for ${countryCode}. It was deleted — get a new token.`,
+      );
+    } else if (saved) {
+      setAuthNotice(null);
+    }
+  }, [countryCode, server]);
 
   function canEnter(i) {
     if (i === 0) return true;
@@ -48,7 +87,8 @@ export default function Wizard() {
   function selectCountry(code) {
     if (code !== countryCode) {
       setCountryCode(code);
-      setAuth(loadAuth(code));
+      setAuth(null); // the effect above loads and checks this country's saved token
+      setAuthNotice(null);
       setBillingKey(null);
       setOrgForm(null);
       setOrgResult(null);
@@ -128,7 +168,14 @@ export default function Wizard() {
           <AuthStep
             country={country}
             auth={authValid ? auth : null}
-            onAuth={setAuth}
+            server={server}
+            serverClient={serverClient}
+            notice={authNotice}
+            onRefreshServer={refreshServer}
+            onAuth={(a) => {
+              setAuthNotice(null);
+              setAuth(a);
+            }}
             onClear={() => {
               clearAuth(countryCode);
               setAuth(null);
@@ -144,7 +191,7 @@ export default function Wizard() {
             billingKey={billingKey}
             form={orgForm}
             setForm={setOrgForm}
-            token={auth?.token}
+            auth={authValid ? auth : null}
             result={orgResult}
             setResult={setOrgResult}
             onCreated={(id) => {
@@ -164,7 +211,7 @@ export default function Wizard() {
             setOrgId={setOrgId}
             form={adminForm}
             setForm={setAdminForm}
-            token={auth?.token}
+            auth={authValid ? auth : null}
             result={adminResult}
             setResult={setAdminResult}
             onInviteAnother={resetAdmin}

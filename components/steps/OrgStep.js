@@ -34,7 +34,7 @@ const DEFAULT_PLACEHOLDERS = {
   zipcode: '56721',
 };
 
-export default function OrgStep({ country, billingKey, form, setForm, token, result, setResult, onCreated, onNext, onReset }) {
+export default function OrgStep({ country, billingKey, form, setForm, auth, result, setResult, onCreated, onNext, onReset }) {
   const billing = BILLING_TYPES[billingKey];
   const ph = { ...DEFAULT_PLACEHOLDERS, ...(country.placeholders || {}) };
   const contractOptional = billingDefaultsFor(country, billingKey).contractType === '';
@@ -61,8 +61,12 @@ export default function OrgStep({ country, billingKey, form, setForm, token, res
     e.preventDefault();
     setTouched(true);
     if (hasErrors || loading || createdId) return;
+    if (auth?.country !== country.code) {
+      setResult({ ok: false, status: 0, data: { error: `No ${country.name} token. Go back to step 3 and get one.` } });
+      return;
+    }
     setLoading(true);
-    const res = await apiPost('/api/uber/organizations', payload, token);
+    const res = await apiPost('/api/uber/organizations', payload, auth);
     setLoading(false);
     setResult(res);
     if (res.ok && res.data?.organization_id) onCreated(res.data.organization_id);

@@ -1,22 +1,37 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiPost, errorMessage, saveAuth, timeLeft } from '@/lib/client';
 import { Alert, ResultPanels, Spinner, StatusBadge } from '@/components/ui';
 
-export default function AuthStep({ country, auth, onAuth, onClear, onContinue }) {
+export default function AuthStep({ country, auth, server, serverClient, notice, onRefreshServer, onAuth, onClear, onContinue }) {
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(null);
 
+  // Re-read the server's credentials each time this step opens, so a changed .env.local
+  // (after a dev-server restart) shows up without reloading the page.
+  useEffect(() => {
+    onRefreshServer();
+  }, [onRefreshServer]);
+
+  const ready = !!serverClient?.ready;
+
   async function login() {
+    if (!ready) return;
     setLoading(true);
     setFailed(null);
     const result = await apiPost('/api/uber/token', { country: country.code });
     setLoading(false);
-    if (result.ok && result.data?.access_token) {
-      onAuth(saveAuth(result, country.code));
-    } else {
+
+    const usedClientId = result.request?.body?.client_id;
+    if (!result.ok || !result.data?.access_token) {
       setFailed(result);
+    } else if (result.country !== country.code) {
+      setFailed({ ...result, ok: false, data: { error: `Asked for a ${country.code} token but the server answered for ${result.country || 'no country'}. Token not saved — make sure app/api/uber/token/route.js is the latest version and restart the dev server.` } });
+    } else if (usedClientId !== serverClient.clientId) {
+      setFailed({ ...result, ok: false, data: { error: `The ${country.code} login used client_id ${usedClientId || '?'} but ${serverClient.clientIdVar} is ${serverClient.clientId}. Token not saved.` } });
+    } else {
+      onAuth(saveAuth(result, country.code));
     }
   }
 
@@ -43,6 +58,7 @@ export default function AuthStep({ country, auth, onAuth, onClear, onContinue })
               <p className="muted">
                 Expires {new Date(auth.expiresAt).toLocaleString()} · {timeLeft(auth.expiresAt)}
               </p>
+              <p className="muted mono small">client_id {auth.clientId}</p>
             </div>
           </div>
         ) : (
@@ -50,7 +66,18 @@ export default function AuthStep({ country, auth, onAuth, onClear, onContinue })
             <span className="dot-idle" aria-hidden="true" />
             <div>
               <strong>No {country.name} token yet</strong>
-              <p className="muted">Credentials are read from <code>.env.local</code> on the server.</p>
+              {server.loading ? (
+                <p className="muted">Checking the server&apos;s {country.name} credentials…</p>
+              ) : ready ? (
+                <p className="muted">
+                  Will log in with <code>client_id {serverClient.clientId}</code>
+                  <br />
+                  from <code>{serverClient.clientIdVar}</code> / <code>{serverClient.clientSecretVar}</code> in{' '}
+                  <code>.env.local</code>
+                </p>
+              ) : (
+                <p className="muted">{country.name} credentials are not usable yet — see the message below.</p>
+              )}
             </div>
           </div>
         )}
@@ -61,7 +88,7 @@ export default function AuthStep({ country, auth, onAuth, onClear, onContinue })
               <button type="button" className="btn btn-ghost" onClick={onClear} disabled={loading}>
                 Clear token
               </button>
-              <button type="button" className="btn btn-secondary" onClick={login} disabled={loading}>
+              <button type="button" className="btn btn-secondary" onClick={login} disabled={loading || !ready}>
                 {loading ? <Spinner /> : null} Get new token
               </button>
               <button type="button" className="btn btn-primary" onClick={onContinue}>
@@ -69,13 +96,16 @@ export default function AuthStep({ country, auth, onAuth, onClear, onContinue })
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-primary" onClick={login} disabled={loading}>
+            <button type="button" className="btn btn-primary" onClick={login} disabled={loading || !ready}>
               {loading ? <Spinner /> : null} {loading ? 'Authenticating…' : 'Get access token'}
             </button>
           )}
         </div>
       </div>
 
+      {notice ? <Alert>{notice}</Alert> : null}
+      {server.error ? <Alert>{server.error}</Alert> : null}
+      {!server.loading && serverClient && !serverClient.ready ? <Alert>{serverClient.error}</Alert> : null}
       {failed ? <Alert>{errorMessage(failed)}</Alert> : null}
 
       {shown ? (

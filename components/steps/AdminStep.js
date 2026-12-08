@@ -19,7 +19,7 @@ import {
 
 const ORG_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
 
-export default function AdminStep({ country, orgId, setOrgId, form, setForm, token, result, setResult, onInviteAnother, onNewSetup }) {
+export default function AdminStep({ country, orgId, setOrgId, form, setForm, auth, result, setResult, onInviteAnother, onNewSetup }) {
   const [loading, setLoading] = useState(false);
   const [touched, setTouched] = useState(false);
 
@@ -45,8 +45,12 @@ export default function AdminStep({ country, orgId, setOrgId, form, setForm, tok
     e.preventDefault();
     setTouched(true);
     if (hasErrors || loading || invited) return;
+    if (auth?.country !== country.code) {
+      setResult({ ok: false, status: 0, data: { error: `No ${country.name} token. Go back to step 3 and get one.` } });
+      return;
+    }
     setLoading(true);
-    const res = await apiPost(`/api/uber/organizations/${encodeURIComponent(orgId.trim())}/invite`, payload, token);
+    const res = await apiPost(`/api/uber/organizations/${encodeURIComponent(orgId.trim())}/invite`, payload, auth);
     setLoading(false);
     setResult(res);
   }
